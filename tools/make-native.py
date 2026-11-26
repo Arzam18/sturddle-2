@@ -317,28 +317,40 @@ class LinuxBuild(Build):
             '-fno-stack-protector',
             '-D_FORTIFY_SOURCE=0',
         ]
-        self.link_flags = ['-lpthread']
+        is_android = 'android' in triplet.lower()
+        self.link_flags = ['-pthread'] if is_android else ['-lpthread']
         if is_clang:
             cxxflags += [
                 '-Wno-macro-redefined',
                 '-Wno-deprecated-declarations',
                 '-stdlib=libc++',
-                '-fexperimental-library',
             ]
-            self.link_flags += [
-                '-fuse-ld=lld',
-                f'-L/usr/lib/llvm-{cc_ver}/lib/',
-                f'-L/usr/lib/llvm-{cc_ver}/lib/{triplet}',
-                '-L/usr/local/opt/llvm/lib/c++',
-                # most distros do not ship libc++
-                '-stdlib=libc++',
-                '-nostdlib++',
-                '-Wl,-Bstatic',
-                '-lc++experimental',
-                '-lc++',
-                '-lc++abi',
-                '-Wl,-Bdynamic',
-            ]
+            if is_android:
+                # The NDK provides libc++_static. Do not use the host Linux
+                # LLVM library search paths or libc++experimental here.
+                # -static-libstdc++ selects libc++_static when using NDK Clang.
+                cxxflags += ['-pthread']
+                self.link_flags += [
+                    '-fuse-ld=lld',
+                    '-stdlib=libc++',
+                    '-static-libstdc++',
+                ]
+            else:
+                cxxflags += ['-fexperimental-library']
+                self.link_flags += [
+                    '-fuse-ld=lld',
+                    f'-L/usr/lib/llvm-{cc_ver}/lib/',
+                    f'-L/usr/lib/llvm-{cc_ver}/lib/{triplet}',
+                    '-L/usr/local/opt/llvm/lib/c++',
+                    # most distros do not ship libc++
+                    '-stdlib=libc++',
+                    '-nostdlib++',
+                    '-Wl,-Bstatic',
+                    '-lc++experimental',
+                    '-lc++',
+                    '-lc++abi',
+                    '-Wl,-Bdynamic',
+                ]
         else:
             # same as clang: VNNI-VL intrinsics cast their args, float -> __bf16 narrows
             cxxflags += ['-flax-vector-conversions', '-Wno-narrowing']
